@@ -164,14 +164,24 @@ def load_samples_from_json(
     return samples
 
 
-def _download_file(url: str, dest: Path, timeout: float = 30.0) -> None:
+def _download_file(url: str, dest: Path, timeout: float = 30.0, retries: int = 3) -> None:
     dest.parent.mkdir(parents=True, exist_ok=True)
-    req = urllib.request.Request(url, headers={"User-Agent": "sqlprobe/0.1"})
-    with urllib.request.urlopen(req, timeout=timeout) as resp:
-        data = resp.read()
-    tmp = dest.with_suffix(dest.suffix + ".part")
-    tmp.write_bytes(data)
-    tmp.replace(dest)
+    last_err: Exception | None = None
+    for attempt in range(retries):
+        try:
+            req = urllib.request.Request(url, headers={"User-Agent": "sqlprobe/0.1"})
+            with urllib.request.urlopen(req, timeout=timeout) as resp:
+                data = resp.read()
+            tmp = dest.with_suffix(dest.suffix + ".part")
+            tmp.write_bytes(data)
+            tmp.replace(dest)
+            return
+        except Exception as exc:
+            last_err = exc
+            if attempt + 1 < retries:
+                time.sleep(1.5 * (attempt + 1))
+    assert last_err is not None
+    raise last_err
 
 
 def _extract_literals_by_column(queries: list[str]) -> tuple[dict[str, list[str]], list[float]]:
