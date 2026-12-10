@@ -5,9 +5,9 @@ TAPE_SRC="$ROOT/benchmarks/demo.tape.yaml"
 TAPE_RUN="$(mktemp /tmp/sqlprobe-demo-XXXX.tape)"
 trap 'rm -f "$TAPE_RUN"' EXIT
 
-if [[ ! -x "$ROOT/.venv/bin/python" ]]; then
+if [[ ! -x "$ROOT/.venv/bin/sqlprobe" ]]; then
   python3 -m venv "$ROOT/.venv"
-  "$ROOT/.venv/bin/pip" install -q -e ".[dev]"
+  "$ROOT/.venv/bin/pip" install -q -e "${ROOT}[dev]"
 fi
 PYTHON_BIN="$ROOT/.venv/bin/python"
 SQLPROBE_BIN="$ROOT/.venv/bin/sqlprobe"

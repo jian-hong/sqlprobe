@@ -53,6 +53,65 @@ def test_create_demo_db_script_builds_sqlite_and_duckdb(tmp_path: Path) -> None:
     assert d_schema.table_names() == ["departments", "projects"]
 
 
+def test_update_readme_benchmarks_is_idempotent(tmp_path: Path) -> None:
+    import json
+
+    import update_readme_benchmarks  # type: ignore[import-not-found]
+
+    metrics = {
+        "recorded_at_utc": "2026-01-01T00:00:00+00:00",
+        "tests_collected": 9,
+        "coverage_percent": 81.25,
+        "environment": {"platform": "test-platform"},
+        "spider_offline_eval": {
+            "limit": 10,
+            "valid_sql_rate": 1.0,
+            "exact_match_rate": 0.1,
+            "exec_match_rate": 0.2,
+            "latency_ms": {"p50": 1.11},
+        },
+        "demo_ask_latency": {"latency_ms": {"p50": 2.22}},
+    }
+    readme = tmp_path / "README.md"
+    metrics_path = tmp_path / "measurements.json"
+    metrics_path.write_text(json.dumps(metrics), encoding="utf-8")
+    readme.write_text(
+        "\n".join(
+            [
+                "# demo",
+                "",
+                update_readme_benchmarks._TABLE_HEADER,
+                "| --- | ---: | --- |",
+                "| Pytest tests collected | 1 | `proof` |",
+                "| Line coverage (`sqlprobe`) | 1% | `proof` |",
+                "| Spider-dev offline Valid SQL | 1% (n=1) | `proof` |",
+                "| Spider-dev offline Exact Match | 1% | same |",
+                "| Spider-dev offline Execution Accuracy | 1% | same |",
+                "| Demo ask p50 latency (offline) | 1 ms | `proof` |",
+                "| Spider eval p50 per question (offline) | 1 ms | same |",
+                "| Measurement date (UTC) | old | `proof` |",
+                "| Runner note | old | `proof` |",
+                "",
+            ]
+        ),
+        encoding="utf-8",
+    )
+    original_readme = update_readme_benchmarks.README
+    original_metrics = update_readme_benchmarks.METRICS
+    try:
+        update_readme_benchmarks.README = readme
+        update_readme_benchmarks.METRICS = metrics_path
+        assert update_readme_benchmarks.main() == 0
+        first = readme.read_text(encoding="utf-8")
+        assert "| Pytest tests collected | 9 |" in first
+        assert update_readme_benchmarks.main() == 0
+        second = readme.read_text(encoding="utf-8")
+        assert second == first
+    finally:
+        update_readme_benchmarks.README = original_readme
+        update_readme_benchmarks.METRICS = original_metrics
+
+
 def test_docs_contain_no_em_or_en_dashes() -> None:
     repo_root = Path(__file__).resolve().parents[1]
     doc_files = [

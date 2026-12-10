@@ -30,18 +30,11 @@ Do not hand-edit performance metrics in the README benchmark table. Regenerate a
 ```bash
 python benchmarks/run_measurements.py --spider-limit 50 --latency-runs 30
 python benchmarks/render_charts.py
-```
-
-Restore `MEASURE_*` placeholders in the README benchmark table (token names match
-`scripts/update_readme_benchmarks.py`) if the table already shows numeric values.
-Then run:
-
-```bash
 python scripts/update_readme_benchmarks.py
 ```
 
-The updater exits with an error when any placeholder is missing, so it cannot silently
-no-op.
+`update_readme_benchmarks.py` rewrites the benchmark table Value column from
+`benchmarks/results/measurements.json` and is safe to run repeatedly.
 
 Commit `benchmarks/results/measurements.json`, `benchmarks/results/coverage.json`,
 and `docs/images/spider_offline_metrics.png` together with README updates.

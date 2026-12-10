@@ -33,6 +33,27 @@ def test_extract_chat_completion_content_rejects_null_content() -> None:
         _extract_chat_completion_content({"choices": [{"message": {"content": None}}]})
 
 
+def test_extract_chat_completion_content_rejects_non_string_content() -> None:
+    with pytest.raises(RuntimeError, match="must be str"):
+        _extract_chat_completion_content({"choices": [{"message": {"content": 42}}]})
+
+
+def test_extract_chat_completion_content_joins_text_parts_list() -> None:
+    data = {
+        "choices": [
+            {
+                "message": {
+                    "content": [
+                        {"type": "text", "text": "SELECT"},
+                        {"type": "text", "text": " 1"},
+                    ],
+                },
+            },
+        ],
+    }
+    assert _extract_chat_completion_content(data) == "SELECT\n1"
+
+
 def test_openai_backend_surfaces_malformed_json_shape(toy_sqlite_db) -> None:
     transport = httpx.MockTransport(
         lambda _request: httpx.Response(200, json={"choices": []}),

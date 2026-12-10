@@ -40,7 +40,21 @@ def _extract_chat_completion_content(data: object) -> str:
     content = message.get("content")
     if content is None:
         raise RuntimeError(f"LLM response message has null content: {message!r}")
-    return str(content).strip()
+    if isinstance(content, str):
+        return content.strip()
+    if isinstance(content, list):
+        parts: list[str] = []
+        for block in content:
+            if isinstance(block, dict) and block.get("type") == "text":
+                text_part = block.get("text")
+                if isinstance(text_part, str) and text_part.strip():
+                    parts.append(text_part.strip())
+        if parts:
+            return "\n".join(parts)
+        raise RuntimeError(f"LLM response has no text parts in content list: {content!r}")
+    raise RuntimeError(
+        f"LLM response message content must be str or text parts list, got {type(content).__name__}"
+    )
 
 
 @runtime_checkable

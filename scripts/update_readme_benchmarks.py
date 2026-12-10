@@ -11,38 +11,79 @@ ROOT = Path(__file__).resolve().parents[1]
 README = ROOT / "README.md"
 METRICS = ROOT / "benchmarks" / "results" / "measurements.json"
 
+_TABLE_HEADER = "| Metric | Value | Proof file |"
+
+
+def _bench_values(data: dict[str, object]) -> dict[str, str]:
+    spider = data["spider_offline_eval"]
+    demo = data["demo_ask_latency"]
+    assert isinstance(spider, dict) and isinstance(demo, dict)
+    return {
+        "Pytest tests collected": str(data["tests_collected"]),
+        "Line coverage (`sqlprobe`)": f"{data['coverage_percent']:.2f}%",
+        "Spider-dev offline Valid SQL": (
+            f"{spider['valid_sql_rate'] * 100:.1f}% (n={spider['limit']})"
+        ),
+        "Spider-dev offline Exact Match": f"{spider['exact_match_rate'] * 100:.1f}%",
+        "Spider-dev offline Execution Accuracy": f"{spider['exec_match_rate'] * 100:.1f}%",
+        "Demo ask p50 latency (offline)": f"{demo['latency_ms']['p50']:.2f} ms",
+        "Spider eval p50 per question (offline)": f"{spider['latency_ms']['p50']:.2f} ms",
+        "Measurement date (UTC)": str(data["recorded_at_utc"]),
+        "Runner note": str(data["environment"]["platform"]),
+    }
+
+
+def update_benchmark_table(text: str, values_by_metric: dict[str, str]) -> tuple[str, int]:
+    lines = text.splitlines(keepends=True)
+    in_table = False
+    updated = 0
+    out: list[str] = []
+    for line in lines:
+        stripped = line.rstrip("\n")
+        if stripped == _TABLE_HEADER:
+            in_table = True
+            out.append(line)
+            continue
+        if in_table:
+            if not stripped.startswith("|"):
+                in_table = False
+                out.append(line)
+                continue
+            if stripped.startswith("| ---"):
+                out.append(line)
+                continue
+            parts = [p.strip() for p in stripped.strip("|").split("|")]
+            if len(parts) >= 3 and parts[0] in values_by_metric:
+                new_val = values_by_metric[parts[0]]
+                if parts[1] != new_val:
+                    updated += 1
+                out.append(f"| {parts[0]} | {new_val} | {parts[2]} |\n")
+                continue
+        out.append(line)
+    return "".join(out), updated
+
 
 def main() -> int:
     if not METRICS.is_file():
         print(f"Missing metrics file: {METRICS}", file=sys.stderr)
         return 1
     data = json.loads(METRICS.read_text(encoding="utf-8"))
-    spider = data["spider_offline_eval"]
-    demo = data["demo_ask_latency"]
     text = README.read_text(encoding="utf-8")
-    replacements = {
-        "MEASURE_TESTS": str(data["tests_collected"]),
-        "MEASURE_COVERAGE": f"{data['coverage_percent']:.2f}",
-        "MEASURE_VALID": f"{spider['valid_sql_rate'] * 100:.1f}",
-        "MEASURE_EM": f"{spider['exact_match_rate'] * 100:.1f}",
-        "MEASURE_EX": f"{spider['exec_match_rate'] * 100:.1f}",
-        "MEASURE_N": str(spider["limit"]),
-        "MEASURE_P50_MS": f"{demo['latency_ms']['p50']:.2f}",
-        "MEASURE_SPIDER_P50_MS": f"{spider['latency_ms']['p50']:.2f}",
-        "MEASURE_DATE": str(data["recorded_at_utc"]),
-        "MEASURE_PLATFORM": str(data["environment"]["platform"]),
-    }
-    missing = [key for key in replacements if key not in text]
-    if missing:
-        print(
-            "README.md is missing benchmark placeholders: " + ", ".join(missing),
-            file=sys.stderr,
-        )
+    if _TABLE_HEADER not in text:
+        print(f"README.md missing benchmark table header: {_TABLE_HEADER}", file=sys.stderr)
         return 1
-    for key, val in replacements.items():
-        text = text.replace(key, val)
-    README.write_text(text, encoding="utf-8")
-    print(f"Updated {README} from {METRICS}")
+    values = _bench_values(data)
+    new_text, updated_rows = update_benchmark_table(text, values)
+    if updated_rows == 0 and new_text == text:
+        missing_metrics = [name for name in values if f"| {name} |" not in text]
+        if missing_metrics:
+            print(
+                "README.md benchmark table is missing rows: " + ", ".join(missing_metrics),
+                file=sys.stderr,
+            )
+            return 1
+    README.write_text(new_text, encoding="utf-8")
+    print(f"Updated {updated_rows} benchmark row(s) in {README} from {METRICS}")
     return 0
 
 
