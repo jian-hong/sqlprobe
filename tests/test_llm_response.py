@@ -51,7 +51,7 @@ def test_extract_chat_completion_content_joins_text_parts_list() -> None:
             },
         ],
     }
-    assert _extract_chat_completion_content(data) == "SELECT\n1"
+    assert _extract_chat_completion_content(data) == "SELECT 1"
 
 
 def test_openai_backend_surfaces_malformed_json_shape(toy_sqlite_db) -> None:

@@ -112,6 +112,54 @@ def test_update_readme_benchmarks_is_idempotent(tmp_path: Path) -> None:
         update_readme_benchmarks.METRICS = original_metrics
 
 
+def test_update_readme_benchmarks_fails_when_row_missing(tmp_path: Path) -> None:
+    import json
+
+    import update_readme_benchmarks  # type: ignore[import-not-found]
+
+    metrics_path = tmp_path / "measurements.json"
+    metrics_path.write_text(
+        json.dumps(
+            {
+                "recorded_at_utc": "2026-01-01T00:00:00+00:00",
+                "tests_collected": 9,
+                "coverage_percent": 81.25,
+                "environment": {"platform": "test-platform"},
+                "spider_offline_eval": {
+                    "limit": 10,
+                    "valid_sql_rate": 1.0,
+                    "exact_match_rate": 0.1,
+                    "exec_match_rate": 0.2,
+                    "latency_ms": {"p50": 1.11},
+                },
+                "demo_ask_latency": {"latency_ms": {"p50": 2.22}},
+            }
+        ),
+        encoding="utf-8",
+    )
+    readme = tmp_path / "README.md"
+    readme.write_text(
+        "\n".join(
+            [
+                update_readme_benchmarks._TABLE_HEADER,
+                "| --- | ---: | --- |",
+                "| Pytest tests collected | 1 | `proof` |",
+                "",
+            ]
+        ),
+        encoding="utf-8",
+    )
+    original_readme = update_readme_benchmarks.README
+    original_metrics = update_readme_benchmarks.METRICS
+    try:
+        update_readme_benchmarks.README = readme
+        update_readme_benchmarks.METRICS = metrics_path
+        assert update_readme_benchmarks.main() == 1
+    finally:
+        update_readme_benchmarks.README = original_readme
+        update_readme_benchmarks.METRICS = original_metrics
+
+
 def test_docs_contain_no_em_or_en_dashes() -> None:
     repo_root = Path(__file__).resolve().parents[1]
     doc_files = [

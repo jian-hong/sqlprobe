@@ -47,10 +47,10 @@ def _extract_chat_completion_content(data: object) -> str:
         for block in content:
             if isinstance(block, dict) and block.get("type") == "text":
                 text_part = block.get("text")
-                if isinstance(text_part, str) and text_part.strip():
-                    parts.append(text_part.strip())
+                if isinstance(text_part, str):
+                    parts.append(text_part)
         if parts:
-            return "\n".join(parts)
+            return "".join(parts).strip()
         raise RuntimeError(f"LLM response has no text parts in content list: {content!r}")
     raise RuntimeError(
         f"LLM response message content must be str or text parts list, got {type(content).__name__}"

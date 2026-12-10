@@ -33,14 +33,21 @@ def _bench_values(data: dict[str, object]) -> dict[str, str]:
     }
 
 
-def update_benchmark_table(text: str, values_by_metric: dict[str, str]) -> tuple[str, int]:
+def _readme_has_benchmark_header(text: str) -> bool:
+    return any(line.strip() == _TABLE_HEADER for line in text.splitlines())
+
+
+def update_benchmark_table(
+    text: str, values_by_metric: dict[str, str]
+) -> tuple[str, int, set[str]]:
     lines = text.splitlines(keepends=True)
     in_table = False
     updated = 0
+    matched: set[str] = set()
     out: list[str] = []
     for line in lines:
         stripped = line.rstrip("\n")
-        if stripped == _TABLE_HEADER:
+        if stripped.strip() == _TABLE_HEADER:
             in_table = True
             out.append(line)
             continue
@@ -54,13 +61,15 @@ def update_benchmark_table(text: str, values_by_metric: dict[str, str]) -> tuple
                 continue
             parts = [p.strip() for p in stripped.strip("|").split("|")]
             if len(parts) >= 3 and parts[0] in values_by_metric:
-                new_val = values_by_metric[parts[0]]
+                metric = parts[0]
+                matched.add(metric)
+                new_val = values_by_metric[metric]
                 if parts[1] != new_val:
                     updated += 1
-                out.append(f"| {parts[0]} | {new_val} | {parts[2]} |\n")
+                out.append(f"| {metric} | {new_val} | {parts[2]} |\n")
                 continue
         out.append(line)
-    return "".join(out), updated
+    return "".join(out), updated, matched
 
 
 def main() -> int:
@@ -69,19 +78,26 @@ def main() -> int:
         return 1
     data = json.loads(METRICS.read_text(encoding="utf-8"))
     text = README.read_text(encoding="utf-8")
-    if _TABLE_HEADER not in text:
+    if not _readme_has_benchmark_header(text):
         print(f"README.md missing benchmark table header: {_TABLE_HEADER}", file=sys.stderr)
         return 1
     values = _bench_values(data)
-    new_text, updated_rows = update_benchmark_table(text, values)
-    if updated_rows == 0 and new_text == text:
-        missing_metrics = [name for name in values if f"| {name} |" not in text]
+    expected = set(values.keys())
+    new_text, updated_rows, matched = update_benchmark_table(text, values)
+    missing_metrics = sorted(expected - matched)
+    extra_metrics = sorted(matched - expected)
+    if missing_metrics or extra_metrics:
         if missing_metrics:
             print(
                 "README.md benchmark table is missing rows: " + ", ".join(missing_metrics),
                 file=sys.stderr,
             )
-            return 1
+        if extra_metrics:
+            print(
+                "README.md benchmark table has unknown metrics: " + ", ".join(extra_metrics),
+                file=sys.stderr,
+            )
+        return 1
     README.write_text(new_text, encoding="utf-8")
     print(f"Updated {updated_rows} benchmark row(s) in {README} from {METRICS}")
     return 0
