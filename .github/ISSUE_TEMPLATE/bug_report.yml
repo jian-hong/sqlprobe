@@ -1,0 +1,33 @@
+name: Bug report
+description: Report incorrect SQL, crashes, or safety issues
+labels: ["bug"]
+body:
+  - type: textarea
+    id: description
+    attributes:
+      label: What happened?
+      description: Include expected vs actual behavior.
+    validations:
+      required: true
+  - type: textarea
+    id: repro
+    attributes:
+      label: Steps to reproduce
+      description: Commands, database schema snippet, and sqlprobe version.
+    validations:
+      required: true
+  - type: dropdown
+    id: dialect
+    attributes:
+      label: Database dialect
+      options:
+        - sqlite
+        - duckdb
+        - other
+  - type: checkboxes
+    id: safety
+    attributes:
+      label: Safety context
+      options:
+        - label: This involves SQL execution or the safety gate
+          required: false

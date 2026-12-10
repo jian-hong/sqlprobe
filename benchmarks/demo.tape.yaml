@@ -1,0 +1,19 @@
+Output assets/demo.gif
+Set Shell bash
+Set FontSize 14
+Set Width 920
+Set Height 480
+Set Theme "Catppuccin Mocha"
+Set Padding 18
+
+Hide
+Type "cd REPO_ROOT_PLACEHOLDER"
+Enter
+Type "PYTHON_BIN_PLACEHOLDER scripts/create_demo_db.py"
+Enter
+Sleep 800ms
+Show
+
+Type "SQLPROBE_BIN_PLACEHOLDER ask --db data/demo_store.sqlite --offline --clarify 'sum of orders.total_amount' 'Show top 3 customers'"
+Enter
+Sleep 2s
