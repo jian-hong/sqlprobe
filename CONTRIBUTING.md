@@ -1,10 +1,8 @@
 # Contributing to sqlprobe
 
-Contributions, bug reports, and benchmark improvements are welcome.
+Thank you for helping improve sqlprobe. This project targets Python 3.11+ and keeps an offline path so CI never needs live LLM credentials.
 
-## Development Setup
-
-Clone the repository and install `sqlprobe` in editable mode with development dependencies (Python 3.11+):
+## Development setup
 
 ```bash
 git clone https://github.com/jian-hong/sqlprobe.git
@@ -14,26 +12,35 @@ source .venv/bin/activate
 pip install -e ".[dev]"
 ```
 
-## Running Linter and Tests
-
-Every pull request must pass Ruff linting and the pytest test suite cleanly without requiring paid GPUs or external API keys:
+## Quality gates (match CI)
 
 ```bash
-ruff check src tests scripts
-pytest -v
+ruff check src tests scripts benchmarks
+ruff format --check src tests scripts benchmarks
+mypy src/sqlprobe
+pytest -v --cov-fail-under=80
+pytest tests/test_smoke_quickstart.py
+python -m build
 ```
 
-To run the end-to-end Spider validation subset smoke test locally:
+## Benchmarks and README numbers
+
+Do not hand-edit performance metrics in `README.md`. Regenerate artifacts:
 
 ```bash
-python scripts/download_spider_fixture.py --out-dir .sqlprobe_cache/spider-dev --limit 15
-sqlprobe eval --dataset spider-dev --data-dir .sqlprobe_cache/spider-dev --limit 15 --offline
+python benchmarks/run_measurements.py --spider-limit 50 --latency-runs 30
+python benchmarks/render_charts.py
+python scripts/update_readme_benchmarks.py
 ```
+
+Commit `benchmarks/results/measurements.json`, `benchmarks/results/coverage.json`, and `docs/images/spider_offline_metrics.png` together with README updates.
 
 ## Guidelines
 
-1. **Safety first:** Never weaken the default read-only `sqlglot` safety gate or SQLite read-only authorizer. Any new dialect adapter must enforce read-only execution by default.
-2. **No secrets or large datasets:** Never commit API keys, `.env` files, proprietary queries, or full Spider/BIRD `.sqlite` archives. Use lightweight fixtures or download helpers cached under `.sqlprobe_cache/`.
-3. **Tests required:** Include unit or integration tests in `tests/` for every bug fix or new capability.
-4. **ASCII formatting in docs:** Keep Markdown documentation clean ASCII (`-`, `--`, `->`) without em dashes.
-5. **Backlog alignment:** Check open `enhancement` issues and `ROADMAP.md` before starting larger features.
+1. Preserve read-only SQL safety by default.
+2. Add tests for behavior changes (`tests/`).
+3. Keep docs ASCII-only (no em dashes).
+4. Author commits as **Jian Hong** (`112492415+jian-hong@users.noreply.github.com`).
+5. Prefer `good first issue` and `help wanted` items from [ROADMAP.md](ROADMAP.md).
+
+See [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md) and [SECURITY.md](SECURITY.md).

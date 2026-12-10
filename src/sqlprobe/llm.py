@@ -57,10 +57,7 @@ class OpenAICompatibleBackend:
         client: httpx.Client | None = None,
     ) -> None:
         self.api_key = (
-            api_key
-            or os.environ.get("SQLPROBE_API_KEY")
-            or os.environ.get("OPENAI_API_KEY")
-            or ""
+            api_key or os.environ.get("SQLPROBE_API_KEY") or os.environ.get("OPENAI_API_KEY") or ""
         )
         raw_url = (
             base_url
@@ -266,9 +263,7 @@ class HeuristicOfflineBackend:
             if candidate not in chosen_tables:
                 chosen_tables.append(candidate)
 
-        covered_cols = {
-            c.name.lower() for tbl in chosen_tables for c in tbl.columns
-        }
+        covered_cols = {c.name.lower() for tbl in chosen_tables for c in tbl.columns}
         for tbl in schema.tables:
             if tbl in chosen_tables:
                 continue
@@ -365,9 +360,7 @@ class HeuristicOfflineBackend:
             where_clauses.append(f"{t_expr} >= '{m_since.group(1)}'")
 
         # 4. Determine aggregations and GROUP BY
-        wants_count = bool(
-            re.search(r"\b(how\s+many|number\s+of|count)\b", raw_lower)
-        )
+        wants_count = bool(re.search(r"\b(how\s+many|number\s+of|count)\b", raw_lower))
         wants_sum = bool(
             re.search(r"\b(sum|revenue|spend|spent)\b|\btotal\s+(?!number\b)", raw_lower)
         )
@@ -454,14 +447,12 @@ class HeuristicOfflineBackend:
             select_items = [expr for expr, _ in agg_exprs]
         else:
             non_pk_mentioned = [
-                (t, c)
-                for t, c in mentioned_cols
-                if not (c.primary_key and len(mentioned_cols) > 1)
+                (t, c) for t, c in mentioned_cols if not (c.primary_key and len(mentioned_cols) > 1)
             ]
             if non_pk_mentioned:
                 seen_cols: set[str] = set()
-                for t, c in non_pk_mentioned:
-                    rendered = fmt_col(t, c.name)
+                for tbl, col in non_pk_mentioned:
+                    rendered = fmt_col(tbl, col.name)
                     if rendered not in seen_cols:
                         seen_cols.add(rendered)
                         select_items.append(rendered)
@@ -508,9 +499,7 @@ class HeuristicOfflineBackend:
         distinct_kw = "DISTINCT " if (wants_distinct and not agg_exprs) else ""
         sql_parts = [f"SELECT {distinct_kw}{', '.join(select_items)} FROM {base_table.name}"]
         for left_tbl, left_col, right_tbl, right_col in join_edges:
-            sql_parts.append(
-                f"JOIN {right_tbl} ON {left_tbl}.{left_col} = {right_tbl}.{right_col}"
-            )
+            sql_parts.append(f"JOIN {right_tbl} ON {left_tbl}.{left_col} = {right_tbl}.{right_col}")
         if where_clauses:
             sql_parts.append("WHERE " + " AND ".join(where_clauses))
         if group_by_items:
@@ -533,14 +522,10 @@ def resolve_backend(
     if offline:
         return HeuristicOfflineBackend()
     effective_key = (
-        api_key
-        or os.environ.get("SQLPROBE_API_KEY")
-        or os.environ.get("OPENAI_API_KEY")
+        api_key or os.environ.get("SQLPROBE_API_KEY") or os.environ.get("OPENAI_API_KEY")
     )
     effective_url = (
-        base_url
-        or os.environ.get("SQLPROBE_BASE_URL")
-        or os.environ.get("OPENAI_BASE_URL")
+        base_url or os.environ.get("SQLPROBE_BASE_URL") or os.environ.get("OPENAI_BASE_URL")
     )
     if effective_key or effective_url:
         return OpenAICompatibleBackend(

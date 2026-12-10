@@ -109,6 +109,18 @@ def test_agent_duckdb_end_to_end_execution(toy_duckdb_db: Path) -> None:
     assert turn.result.rows == [["Research", 195000.0], ["Engineering", 180000.0]]
 
 
+def test_agent_execute_false_skips_database_execution(toy_sqlite_db: Path) -> None:
+    agent = SQLProbeAgent(backend=HeuristicOfflineBackend(), ask_back=False)
+    turn = agent.ask(
+        toy_sqlite_db,
+        "How many customers are there?",
+        execute=False,
+    )
+    assert turn.status == "ok"
+    assert turn.sql is not None
+    assert turn.result is None
+
+
 def test_cli_ask_interactive_and_json_modes(
     toy_sqlite_db: Path,
     monkeypatch: pytest.MonkeyPatch,

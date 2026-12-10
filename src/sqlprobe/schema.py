@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import sqlite3
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 
 import duckdb
 
@@ -167,8 +167,7 @@ def _introspect_sqlite_conn(
                 q_col = _quote_ident(col_name)
                 try:
                     cur.execute(
-                        f"SELECT DISTINCT {q_col} FROM {q_tbl} "
-                        f"WHERE {q_col} IS NOT NULL LIMIT ?",
+                        f"SELECT DISTINCT {q_col} FROM {q_tbl} WHERE {q_col} IS NOT NULL LIMIT ?",
                         (sample_limit,),
                     )
                     samples = [_format_sample(r[0]) for r in cur.fetchall()]
@@ -321,8 +320,12 @@ def execute_readonly(
 
     if resolved_dialect == "sqlite":
         owns_conn = not isinstance(db, sqlite3.Connection)
-        conn = _open_sqlite(db, read_only=True) if owns_conn else db
-        assert isinstance(conn, sqlite3.Connection)
+        if owns_conn:
+            if not isinstance(db, (str, Path)):
+                raise TypeError("SQLite path must be str or Path when not passing a Connection")
+            conn = _open_sqlite(db, read_only=True)
+        else:
+            conn = cast(sqlite3.Connection, db)
         try:
             conn.set_authorizer(_sqlite_readonly_authorizer)
             cur = conn.cursor()
@@ -338,8 +341,12 @@ def execute_readonly(
                 conn.set_authorizer(None)
 
     owns_duck = not isinstance(db, duckdb.DuckDBPyConnection)
-    conn_duck = _open_duckdb(db, read_only=True) if owns_duck else db
-    assert isinstance(conn_duck, duckdb.DuckDBPyConnection)
+    if owns_duck:
+        if not isinstance(db, (str, Path)):
+            raise TypeError("DuckDB path must be str or Path when not passing a Connection")
+        conn_duck = _open_duckdb(db, read_only=True)
+    else:
+        conn_duck = cast(duckdb.DuckDBPyConnection, db)
     try:
         rel = conn_duck.execute(sql)
         columns = [desc[0] for desc in (rel.description or [])]

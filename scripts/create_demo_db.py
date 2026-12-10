@@ -61,9 +61,7 @@ def build_duckdb_demo(path: Path) -> None:
 
     conn = duckdb.connect(str(path))
     try:
-        conn.execute(
-            "CREATE TABLE departments (id INTEGER PRIMARY KEY, name VARCHAR NOT NULL);"
-        )
+        conn.execute("CREATE TABLE departments (id INTEGER PRIMARY KEY, name VARCHAR NOT NULL);")
         conn.execute(
             "CREATE TABLE projects ("
             "id INTEGER PRIMARY KEY, "

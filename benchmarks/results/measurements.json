@@ -1,0 +1,40 @@
+{
+  "recorded_at_utc": "2026-12-10T08:41:33+00:00",
+  "command": "benchmarks/run_measurements.py --spider-limit 50 --latency-runs 30",
+  "environment": {
+    "platform": "Linux-6.18.67+-x86_64-with-glibc2.39",
+    "python": "3.12.3",
+    "processor": "x86_64",
+    "note": "Cloud agent Ubuntu runner measurements; re-run locally for your hardware."
+  },
+  "tests_collected": 64,
+  "coverage_percent": 85.31,
+  "coverage_file": "benchmarks/results/coverage.json",
+  "spider_offline_eval": {
+    "dataset": "spider-dev",
+    "backend": "HeuristicOfflineBackend",
+    "limit": 50,
+    "total": 50,
+    "valid_sql_count": 50,
+    "valid_sql_rate": 1.0,
+    "exact_match_count": 4,
+    "exact_match_rate": 0.08,
+    "exec_match_count": 7,
+    "exec_match_rate": 0.14,
+    "wall_clock_seconds": 0.182,
+    "latency_ms": {
+      "p50": 0.99,
+      "p95": 1.92
+    }
+  },
+  "demo_ask_latency": {
+    "question": "Show top 3 customers",
+    "clarification": "sum of orders.total_amount",
+    "database": "data/demo_store.sqlite",
+    "runs": 30,
+    "latency_ms": {
+      "p50": 1.38,
+      "p95": 2.03
+    }
+  }
+}

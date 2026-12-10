@@ -5,6 +5,7 @@ from sqlprobe.askback import detect_ambiguity
 from sqlprobe.eval_harness import (
     compare_execution_results,
     ensure_spider_dev_slice,
+    export_failed_cases,
     is_exact_match,
     load_dataset_samples,
     load_samples_from_json,
@@ -66,6 +67,7 @@ __all__ = [
     "detect_dialect",
     "ensure_spider_dev_slice",
     "execute_readonly",
+    "export_failed_cases",
     "format_result_table",
     "introspect_schema",
     "is_exact_match",

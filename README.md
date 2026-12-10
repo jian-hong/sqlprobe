@@ -1,169 +1,115 @@
 # sqlprobe
 
-[![CI](https://github.com/jian-hong/sqlprobe/actions/workflows/ci.yml/badge.svg)](https://github.com/jian-hong/sqlprobe/actions/workflows/ci.yml)
-
 **Text-to-SQL agent with ask-back clarifications, plus an evaluation harness for Spider and BIRD.**
 
-`sqlprobe` introspects SQLite and DuckDB schemas, detects underspecified or ambiguous questions before guessing SQL, validates every candidate query through `sqlglot` AST guardrails, and benchmarks models on Spider and BIRD with CSV and Markdown reports.
+[![CI](https://github.com/jian-hong/sqlprobe/actions/workflows/ci.yml/badge.svg)](https://github.com/jian-hong/sqlprobe/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
+[![Python 3.11+](https://img.shields.io/badge/python-3.11%2B-blue.svg)](https://www.python.org/downloads/)
 
 ![sqlprobe interactive ask-back demo](assets/demo.gif)
 
-## Features
+Natural-language questions often hide missing filters, ambiguous metrics, or table choices. `sqlprobe` introspects SQLite and DuckDB, asks clarifying questions before it guesses, validates SQL with `sqlglot`, and benchmarks Text-to-SQL systems on Spider and BIRD with reproducible scripts under `benchmarks/`.
 
-- **Schema introspection for SQLite and DuckDB:** Extracts tables, column types, nullability, primary keys, foreign keys, row counts, and distinct sample values, then renders compact DDL context.
-- **Ask-back clarifications before SQL generation:** Catches vague rankings (`"top customers"` without a metric), unbounded relative dates (`"recent orders"`), shared columns across multiple tables, and ungrounded prompts before running guesswork queries.
-- **Read-only SQL safety gate (`sqlglot`):** Parses candidate SQL, strips Markdown fences, rejects multi-statement payloads, blocks DDL/DML/admin commands (`DROP`, `DELETE`, `UPDATE`, `INSERT`, `ALTER`, `ATTACH`, `PRAGMA`, `COPY`) and external file scanners (`read_csv_auto`, `read_parquet`), verifies referenced tables against the live schema, and executes over read-only connections.
-- **OpenAI-compatible + offline modes:** Works with any `/v1/chat/completions` endpoint (OpenAI, Gemini OpenAI-compat, Groq, Together, Ollama, vLLM) and ships a deterministic schema-grounded offline synthesizer (`--offline`) for local testing and CI without API keys.
-- **Spider and BIRD evaluation harness:** Computes normalized AST Exact Match (EM) and Execution Accuracy (EX) and outputs per-question CSV and Markdown reports.
+## Why
 
-## Installation
+Most Text-to-SQL demos jump straight from question to SQL, which fails when users say "top customers" without defining a metric or "recent orders" without a date window. Production agents also need read-only guarantees and schema binding so a model cannot emit DDL or scan arbitrary files. sqlprobe combines schema-grounded ask-back, a sqlglot safety gate, and an offline-friendly evaluation harness so you can measure execution accuracy without paid GPUs or live API keys.
 
-Requires **Python 3.11+**.
+## 60-second quickstart
+
+Copy-paste (verified in CI by `tests/test_smoke_quickstart.py`):
 
 ```bash
-git clone https://github.com/jian-hong/sqlprobe.git
-cd sqlprobe
-python -m venv .venv
-source .venv/bin/activate
 pip install -e ".[dev]"
-```
-
-## Quickstart
-
-### 1. Build the local demo databases
-
-```bash
 python scripts/create_demo_db.py
-```
-
-This creates `data/demo_store.sqlite` (`customers`, `orders`) and `data/demo_warehouse.duckdb` (`departments`, `projects`).
-
-### 2. Inspect a database schema
-
-```bash
-sqlprobe schema --db data/demo_store.sqlite
-sqlprobe schema --db data/demo_warehouse.duckdb
-```
-
-### 3. Ask an ambiguous question (interactive ask-back -> clarified SQL -> table)
-
-```bash
-sqlprobe ask --db data/demo_store.sqlite --offline --interactive "Show top 3 customers"
-```
-
-Example session:
-
-```text
-Clarification needed before generating SQL:
-  1. Which metric should define the ranking (for example: orders.total_amount, orders.item_count, COUNT(orders))?
-Clarification> sum of orders.total_amount
-SQL: SELECT customers.name, SUM(orders.total_amount) AS total_amount FROM customers JOIN orders ON customers.id = orders.customer_id GROUP BY customers.id, customers.name ORDER BY total_amount DESC LIMIT 3
-+----------------+--------------+
-| name           | total_amount |
-+----------------+--------------+
-| Grace Hopper   | 950.5        |
-| Ada Lovelace   | 725.0        |
-| Barbara Liskov | 515.0        |
-+----------------+--------------+
-```
-
-You can also pass clarifications non-interactively with `--clarify`:
-
-```bash
 sqlprobe ask --db data/demo_store.sqlite --offline \
   --clarify "sum of orders.total_amount" \
   "Show top 3 customers"
 ```
 
-### 4. Python API
+You should see ranked customer names and a `SUM(orders.total_amount)` join query. Record the terminal walkthrough yourself with `scripts/record_demo_gif.sh` (requires [vhs](https://github.com/charmbracelet/vhs)).
 
-```python
-from sqlprobe import SQLProbeAgent, format_result_table
+## Features
 
-agent = SQLProbeAgent()  # Uses OpenAI-compatible API if configured, else offline backend
+- **Schema introspection (SQLite + DuckDB):** Tables, columns, keys, FK links, row counts, and sample values rendered as compact DDL context.
+- **Ask-back clarifications:** Detects vague rankings, relative dates, ambiguous shared columns, and ungrounded prompts before SQL generation.
+- **sqlglot safety gate:** Blocks multi-statement SQL, DDL/DML/admin commands, and external file readers; validates table names against live schema.
+- **OpenAI-compatible + offline backend:** Works with any `/v1/chat/completions` endpoint or `--offline` deterministic synthesizer for CI and local use.
+- **Spider/BIRD evaluation:** Exact Match and Execution Accuracy with CSV/Markdown reports and `--export-failures` JSONL export for labeling.
+- **Reproducible benchmarks:** `benchmarks/run_measurements.py` records coverage, latency, and Spider-dev offline metrics into committed result files.
 
-turn = agent.ask("data/demo_store.sqlite", "Show top 2 customers")
-if turn.status == "needs_clarification":
-    print("Clarify:", turn.clarifying_questions)
-    turn = agent.ask(
-        "data/demo_store.sqlite",
-        "Show top 2 customers",
-        clarification="Rank by sum of orders.total_amount",
-    )
+## Architecture
 
-print("SQL:", turn.sql)
-if turn.result is not None:
-    print(format_result_table(turn.result))
+```mermaid
+flowchart LR
+  U[User question] --> AB[Ask-back heuristics]
+  AB -->|clarify| U
+  AB --> G[SQL generator\nLLM or offline]
+  S[(SQLite / DuckDB)] --> INT[Schema introspection]
+  INT --> AB
+  INT --> G
+  G --> SG[sqlglot safety gate]
+  SG -->|refuse| U
+  SG --> EX[Read-only execution]
+  EX --> T[Result table]
+  G --> EV[Eval harness\nSpider / BIRD]
+  EV --> R[CSV + Markdown reports]
 ```
 
-## Evaluation Harness (Spider and BIRD)
+## Benchmark results (offline baseline)
 
-Run a 50-question evaluation on `spider-dev` (automatically fetches a lightweight validation slice and builds runnable SQLite schemas in `.sqlprobe_cache/spider-dev` if local Spider files are not already present):
+Raw numbers live in [`benchmarks/results/measurements.json`](benchmarks/results/measurements.json). Regenerate locally:
 
 ```bash
-sqlprobe eval --dataset spider-dev --limit 50
+python scripts/download_spider_fixture.py --out-dir .sqlprobe_cache/spider-dev --limit 50
+python benchmarks/run_measurements.py --spider-limit 50 --latency-runs 30
+python benchmarks/render_charts.py
 ```
 
-Force the deterministic offline baseline (zero API keys):
+| Metric | Value | Proof file |
+| --- | ---: | --- |
+| Pytest tests collected | 64 | `benchmarks/results/measurements.json` (`tests_collected`) |
+| Line coverage (`sqlprobe`) | 85.31% | `benchmarks/results/coverage.json` via `run_measurements.py` |
+| Spider-dev offline Valid SQL | 100.0% (n=50) | `benchmarks/results/measurements.json` |
+| Spider-dev offline Exact Match | 8.0% | same |
+| Spider-dev offline Execution Accuracy | 14.0% | same |
+| Demo ask p50 latency (offline) | 1.38 ms | `benchmarks/results/measurements.json` (`demo_ask_latency`) |
+| Spider eval p50 per question (offline) | 0.99 ms | same (`spider_offline_eval.latency_ms`) |
+| Measurement date (UTC) | 2026-12-10T08:41:33+00:00 | `benchmarks/results/measurements.json` (`recorded_at_utc`) |
+| Runner note | Linux-6.18.67+-x86_64-with-glibc2.39 | `benchmarks/results/measurements.json` (`environment.platform`) |
+
+![Spider-dev offline metrics](docs/images/spider_offline_metrics.png)
+
+## Comparison (honest)
+
+| Capability | sqlprobe (this repo) | [Vanna](https://github.com/vanna-ai/vanna) | Raw `sqlglot` |
+| --- | --- | --- | --- |
+| Ask-back before SQL | Built-in schema heuristics + optional LLM `CLARIFY` | Depends on prompt/RAG configuration | None |
+| Read-only execution gate | Default AST checks + SQLite authorizer | Depends on deployment wrapper | Parse/validate only |
+| Spider/BIRD batch eval | CLI + CSV/Markdown + failure export | Not the core focus | None |
+| Offline / zero API key path | First-class `--offline` backend | Typically needs a hosted LLM | N/A |
+| Maturity | v0.1.0 MVP | Widely used library | Low-level SQL toolkit |
+
+sqlprobe is narrower than full RAG agents: it focuses on schema-grounded ask-back, safety, and reproducible Text-to-SQL evaluation rather than general analytics chat.
+
+## Evaluation CLI
 
 ```bash
-sqlprobe eval --dataset spider-dev --limit 50 --offline --out-dir reports
+sqlprobe eval --dataset spider-dev --limit 50 --offline --out-dir reports \
+  --export-failures reports/failures.jsonl
 ```
 
-Evaluate against a local Spider or BIRD checkout:
+## Roadmap
 
-```bash
-# Local Spider directory (expects dev.json + database/<db_id>/<db_id>.sqlite)
-sqlprobe eval --dataset spider-dev --data-dir /path/to/spider --limit 50
+See [ROADMAP.md](ROADMAP.md) for planned work. Items labeled `good first issue` or `help wanted` in GitHub Issues are ideal starter tasks (export quality, docs, dialect adapters). Run `scripts/sync_backlog_issues.py` after merging to seed enhancement issues.
 
-# Local BIRD directory (expects dev.json + dev_databases/<db_id>/<db_id>.sqlite)
-sqlprobe eval --dataset bird-dev --data-dir /path/to/bird --limit 50
-```
+## Contributing
 
-Each run writes two artifacts in `--out-dir` (default `reports/`):
-- `<dataset>_outcomes.csv` - per-question status, validity, EM, EX, latency, gold SQL, predicted SQL, and errors.
-- `<dataset>_report.md` - summary metric table plus formatted per-question outcome breakdown.
+Read [CONTRIBUTING.md](CONTRIBUTING.md), [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md), and [SECURITY.md](SECURITY.md). Pick a [`good first issue`](https://github.com/jian-hong/sqlprobe/issues?q=label%3A%22good+first+issue%22) or [`help wanted`](https://github.com/jian-hong/sqlprobe/issues?q=label%3Ahelp+wanted) issue, or file a bug with the issue templates under `.github/ISSUE_TEMPLATE/`.
 
-## Demo and Google Colab Notebook
+## Author
 
-- **Terminal walkthrough GIF:** Shown at the top of this README (`assets/demo.gif`), illustrating `ambiguous question -> ask-back -> clarified SQL -> result table`.
-- **Google Colab evaluation notebook:** Open [`notebooks/spider_dev_eval_colab.ipynb`](https://colab.research.google.com/github/jian-hong/sqlprobe/blob/main/notebooks/spider_dev_eval_colab.ipynb) in Google Colab (or Jupyter) to run `sqlprobe eval --dataset spider-dev --limit 50` against a free-tier OpenAI-compatible model endpoint (such as Google AI Studio `gemini-2.0-flash` or Groq `llama-3.3-70b-versatile`).
-
-## Connecting an OpenAI-Compatible LLM
-
-Set environment variables (or pass `--base-url` and `--model` on the CLI):
-
-| Variable | Description | Default |
-| --- | --- | --- |
-| `SQLPROBE_API_KEY` | API key for OpenAI-compatible endpoint (falls back to `OPENAI_API_KEY`) | unset (offline mode) |
-| `SQLPROBE_BASE_URL` | Base URL for `/chat/completions` (falls back to `OPENAI_BASE_URL`) | `https://api.openai.com/v1` |
-| `SQLPROBE_MODEL` | Model identifier sent in chat completion requests | `gpt-4o-mini` |
-| `SQLPROBE_DB` | Default database path for `sqlprobe ask` | unset |
-
-Example with a local Ollama server:
-
-```bash
-export SQLPROBE_BASE_URL="http://localhost:11434/v1"
-export SQLPROBE_API_KEY="ollama"
-export SQLPROBE_MODEL="qwen2.5-coder:7b"
-sqlprobe ask --db data/demo_warehouse.duckdb "Which department has the highest total project budget?"
-```
-
-## Safety Guarantees
-
-1. **AST verification:** Every query is parsed with `sqlglot` in the target dialect (`sqlite` or `duckdb`). Multi-statement inputs, DDL, DML, transaction control, `PRAGMA`, `ATTACH`, `COPY`, and external file-reader table functions are refused before execution.
-2. **Schema table binding:** Referenced base tables (excluding CTE aliases) are checked against introspected table names to catch hallucinated tables early.
-3. **Read-only execution:** File-backed SQLite databases open with `mode=ro` plus a `sqlite3` read-only authorizer callback; DuckDB files open with `read_only=True`.
-
-## Development
-
-```bash
-ruff check src tests scripts
-pytest -v
-```
-
-See [CONTRIBUTING.md](CONTRIBUTING.md) for contributor guidelines and [ROADMAP.md](ROADMAP.md) for planned enhancements.
+Jian Hong (Gerald) Oo
 
 ## License
 
-Released under the [MIT License](LICENSE).
+MIT. See [LICENSE](LICENSE) and [CHANGELOG.md](CHANGELOG.md).

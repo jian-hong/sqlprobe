@@ -216,9 +216,7 @@ def sync_issues(repo: str, token: str, dry_run: bool = False) -> list[str]:
     existing_url = f"https://api.github.com/repos/{repo}/issues?state=all&per_page=100"
     existing_items = _github_request("GET", existing_url, token=token)
     existing_titles = {
-        str(it["title"]).strip().lower()
-        for it in existing_items
-        if "pull_request" not in it
+        str(it["title"]).strip().lower() for it in existing_items if "pull_request" not in it
     }
 
     create_url = f"https://api.github.com/repos/{repo}/issues"

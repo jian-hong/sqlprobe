@@ -65,8 +65,7 @@ def test_spider_and_bird_json_loaders(toy_sqlite_db: Path, tmp_path: Path) -> No
                     "question": "How many active UK customers?",
                     "evidence": "active customers have status = 'active'",
                     "SQL": (
-                        "SELECT COUNT(*) FROM customers "
-                        "WHERE country = 'UK' AND status = 'active'"
+                        "SELECT COUNT(*) FROM customers WHERE country = 'UK' AND status = 'active'"
                     ),
                     "difficulty": "simple",
                 }

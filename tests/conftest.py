@@ -69,9 +69,7 @@ def toy_duckdb_db(tmp_path: Path) -> Path:
             "salary DOUBLE NOT NULL"
             ");"
         )
-        conn.execute(
-            "INSERT INTO departments VALUES (10, 'Engineering'), (20, 'Research');"
-        )
+        conn.execute("INSERT INTO departments VALUES (10, 'Engineering'), (20, 'Research');")
         conn.execute(
             "INSERT INTO employees VALUES "
             "(1, 10, 'Margaret Hamilton', 185000.0), "

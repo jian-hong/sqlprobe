@@ -3,10 +3,12 @@
 from __future__ import annotations
 
 import re
+from typing import cast
 
 import sqlglot
 from sqlglot import exp
 from sqlglot.errors import ParseError
+from sqlglot.expressions import Expression
 
 from sqlprobe.models import DatabaseSchema, Dialect, ValidationResult
 
@@ -83,9 +85,7 @@ def strip_sql_fences(raw_sql: str) -> str:
 
 def _extract_referenced_tables(statement: exp.Expression) -> list[str]:
     cte_names = {
-        cte.alias_or_name.lower()
-        for cte in statement.find_all(exp.CTE)
-        if cte.alias_or_name
+        cte.alias_or_name.lower() for cte in statement.find_all(exp.CTE) if cte.alias_or_name
     }
     seen: list[str] = []
     seen_lower: set[str] = set()
@@ -158,12 +158,10 @@ def validate_sql(
             is_valid=False,
             is_safe=False,
             statement_type="MULTI_STATEMENT",
-            errors=[
-                f"Multiple SQL statements ({len(parsed_list)}) are refused by safety gate."
-            ],
+            errors=[f"Multiple SQL statements ({len(parsed_list)}) are refused by safety gate."],
         )
 
-    stmt = parsed_list[0]
+    stmt = cast(Expression, parsed_list[0])
     stmt_type = stmt.key.upper()
     errors: list[str] = []
     is_safe = True
@@ -187,9 +185,7 @@ def validate_sql(
         blocked_fns = _find_blocked_functions(stmt)
         if blocked_fns:
             is_safe = False
-            errors.append(
-                f"Blocked external file/scanner function(s): {', '.join(blocked_fns)}."
-            )
+            errors.append(f"Blocked external file/scanner function(s): {', '.join(blocked_fns)}.")
 
     referenced_tables = _extract_referenced_tables(stmt)
     unknown_tables: list[str] = []

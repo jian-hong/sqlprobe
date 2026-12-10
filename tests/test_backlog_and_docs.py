@@ -59,6 +59,9 @@ def test_docs_contain_no_em_or_en_dashes() -> None:
         repo_root / "README.md",
         repo_root / "ROADMAP.md",
         repo_root / "CONTRIBUTING.md",
+        repo_root / "CODE_OF_CONDUCT.md",
+        repo_root / "SECURITY.md",
+        repo_root / "CHANGELOG.md",
         repo_root / "notebooks" / "spider_dev_eval_colab.ipynb",
     ]
     for doc in doc_files:

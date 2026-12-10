@@ -9,6 +9,7 @@ from collections.abc import Sequence
 
 from sqlprobe.agent import SQLProbeAgent
 from sqlprobe.eval_harness import (
+    export_failed_cases,
     load_dataset_samples,
     run_evaluation,
     write_eval_reports,
@@ -111,6 +112,12 @@ def _build_parser() -> argparse.ArgumentParser:
     )
     eval_p.add_argument("--model", default=None, help="Model name for OpenAI-compatible API.")
     eval_p.add_argument("--base-url", default=None, help="Base URL for OpenAI-compatible API.")
+    eval_p.add_argument(
+        "--export-failures",
+        default=None,
+        metavar="PATH",
+        help="Write failed cases (JSONL) for human labeling.",
+    )
 
     # sqlprobe schema
     schema_p = sub.add_parser("schema", help="Introspect and print a SQLite or DuckDB schema.")
@@ -228,6 +235,9 @@ def _cmd_eval(args: argparse.Namespace) -> int:
         out_dir=args.out_dir,
         prefix=safe_prefix,
     )
+    if args.export_failures:
+        failure_path = export_failed_cases(summary, args.export_failures)
+        print(f"Failure export: {failure_path}")
     valid_pct = summary.valid_sql_rate * 100
     em_pct = summary.exact_match_rate * 100
     ex_pct = summary.exec_match_rate * 100

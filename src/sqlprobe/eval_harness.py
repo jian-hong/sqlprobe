@@ -88,7 +88,7 @@ def _strip_single_table_aliases(sql: str, dialect: str = "sqlite") -> str:
     try:
         stmt = sqlglot.parse_one(cleaned, read=dialect)
     except ParseError:
-        return normalize_sql(sql, dialect="sqlite")  # type: ignore[arg-type]
+        return normalize_sql(sql, dialect="sqlite")
 
     tables = list(stmt.find_all(exp.Table))
     subqueries = list(stmt.find_all(exp.Subquery))
@@ -101,7 +101,7 @@ def _strip_single_table_aliases(sql: str, dialect: str = "sqlite") -> str:
                 if col.table and col.table.lower() == alias_name.lower():
                     col.set("table", None)
 
-    return normalize_sql(stmt.sql(dialect=dialect), dialect="sqlite")  # type: ignore[arg-type]
+    return normalize_sql(stmt.sql(dialect=dialect), dialect="sqlite")
 
 
 def is_exact_match(gold_sql: str, pred_sql: str, dialect: str = "sqlite") -> bool:
@@ -193,7 +193,7 @@ def _extract_literals_by_column(queries: list[str]) -> tuple[dict[str, list[str]
             stmt = sqlglot.parse_one(q, read="sqlite")
         except ParseError:
             continue
-        for eq in stmt.find_all((exp.EQ, exp.NEQ, exp.Like, exp.ILike)):
+        for eq in stmt.find_all(exp.EQ, exp.NEQ, exp.Like, exp.ILike):
             left, right = eq.left, eq.right
             if isinstance(left, exp.Column) and isinstance(right, exp.Literal) and right.is_string:
                 key = left.name.lower()
@@ -254,9 +254,7 @@ def _materialize_spider_sqlite(
             sql_t = "TEXT"
         table_cols[tbl_idx].append((col_idx, str(col_name), sql_t))
 
-    fks_by_table: dict[int, list[tuple[str, str, str]]] = {
-        i: [] for i in range(len(table_names))
-    }
+    fks_by_table: dict[int, list[tuple[str, str, str]]] = {i: [] for i in range(len(table_names))}
     fk_parent_col: dict[int, int] = {}
     for child_idx, parent_idx in raw_fks:
         child_tbl = int(col_names_orig[child_idx][0])
@@ -458,9 +456,7 @@ def load_dataset_samples(
                 dataset_name=dataset,
                 limit=limit,
             )
-        raise FileNotFoundError(
-            f"No benchmark JSON found in {d_path} for dataset {dataset!r}."
-        )
+        raise FileNotFoundError(f"No benchmark JSON found in {d_path} for dataset {dataset!r}.")
 
     if dataset == "spider-dev":
         default_cache = Path(".sqlprobe_cache") / "spider-dev"
@@ -660,3 +656,64 @@ def write_eval_reports(
     md_lines.append("")
     md_file.write_text("\n".join(md_lines), encoding="utf-8")
     return csv_file, md_file
+
+
+def _failure_category(outcome: EvalItemOutcome) -> str:
+    """Heuristic error bucket for human labeling exports."""
+    if outcome.status == "needs_clarification":
+        return "ask_back"
+    if outcome.status == "refused":
+        return "unsafe_sql"
+    if not outcome.valid_sql:
+        return "invalid_sql"
+    if outcome.exec_match:
+        return "passed"
+    err = outcome.error.lower()
+    pred = outcome.pred_sql.lower()
+    if "unknown table" in err or "not in schema" in err:
+        return "wrong_table"
+    if "join" in pred or "join" in outcome.gold_sql.lower():
+        if "join" not in pred and "join" in outcome.gold_sql.lower():
+            return "missing_join"
+        return "wrong_join"
+    if "group by" in outcome.gold_sql.lower() and "group by" not in pred:
+        return "missing_aggregation"
+    if "where" in outcome.gold_sql.lower() and "where" not in pred:
+        return "missing_filter"
+    return "result_mismatch"
+
+
+def export_failed_cases(
+    summary: EvalSummary,
+    export_path: str | Path,
+    *,
+    schema_ddl_by_db: dict[str, str] | None = None,
+) -> Path:
+    """Export failed evaluation outcomes to JSONL for human labeling."""
+    dest = Path(export_path)
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    schema_ddl_by_db = schema_ddl_by_db or {}
+    failures = [
+        outcome
+        for outcome in summary.outcomes
+        if outcome.status != "ok" or not outcome.exec_match or not outcome.exact_match
+    ]
+    with dest.open("w", encoding="utf-8") as fh:
+        for item in failures:
+            record = {
+                "sample_id": item.sample_id,
+                "db_id": item.db_id,
+                "question": item.question,
+                "gold_sql": item.gold_sql,
+                "pred_sql": item.pred_sql,
+                "status": item.status,
+                "valid_sql": item.valid_sql,
+                "exact_match": item.exact_match,
+                "exec_match": item.exec_match,
+                "asked_back": item.asked_back,
+                "error": item.error,
+                "category": _failure_category(item),
+                "schema_ddl": schema_ddl_by_db.get(item.db_id, ""),
+            }
+            fh.write(json.dumps(record, ensure_ascii=False) + "\n")
+    return dest

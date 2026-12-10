@@ -38,14 +38,26 @@ jobs:
           python -m pip install --upgrade pip
           python -m pip install -e ".[dev]"
 
-      - name: Run Ruff linter
-        run: ruff check src tests scripts
+      - name: Ruff lint
+        run: ruff check src tests scripts benchmarks
+
+      - name: Ruff format check
+        run: ruff format --check src tests scripts benchmarks
+
+      - name: Mypy (src/sqlprobe)
+        run: mypy src/sqlprobe
 
       - name: Download tiny Spider validation fixture subset
         run: python scripts/download_spider_fixture.py --out-dir .sqlprobe_cache/spider-dev --limit 15
 
-      - name: Run pytest suite
-        run: pytest -v
+      - name: Pytest with coverage gate (>=80%)
+        run: pytest -v --cov-fail-under=80
 
-      - name: Run offline Spider-dev CLI smoke evaluation
+      - name: README quickstart smoke test
+        run: pytest -v tests/test_smoke_quickstart.py
+
+      - name: Offline Spider-dev CLI smoke evaluation
         run: sqlprobe eval --dataset spider-dev --data-dir .sqlprobe_cache/spider-dev --limit 15 --offline --out-dir reports/ci
+
+      - name: Verify Python package build
+        run: python -m build
