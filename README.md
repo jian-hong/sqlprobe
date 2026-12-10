@@ -63,18 +63,19 @@ Raw numbers live in [`benchmarks/results/measurements.json`](benchmarks/results/
 python scripts/download_spider_fixture.py --out-dir .sqlprobe_cache/spider-dev --limit 50
 python benchmarks/run_measurements.py --spider-limit 50 --latency-runs 30
 python benchmarks/render_charts.py
+python scripts/update_readme_benchmarks.py
 ```
 
 | Metric | Value | Proof file |
 | --- | ---: | --- |
-| Pytest tests collected | 64 | `benchmarks/results/measurements.json` (`tests_collected`) |
-| Line coverage (`sqlprobe`) | 85.31% | `benchmarks/results/coverage.json` via `run_measurements.py` |
+| Pytest tests collected | 73 | `benchmarks/results/measurements.json` (`tests_collected`) |
+| Line coverage (`sqlprobe`) | 85.28% | `benchmarks/results/coverage.json` via `run_measurements.py` |
 | Spider-dev offline Valid SQL | 100.0% (n=50) | `benchmarks/results/measurements.json` |
 | Spider-dev offline Exact Match | 8.0% | same |
 | Spider-dev offline Execution Accuracy | 14.0% | same |
-| Demo ask p50 latency (offline) | 1.38 ms | `benchmarks/results/measurements.json` (`demo_ask_latency`) |
-| Spider eval p50 per question (offline) | 0.99 ms | same (`spider_offline_eval.latency_ms`) |
-| Measurement date (UTC) | 2026-12-10T08:41:33+00:00 | `benchmarks/results/measurements.json` (`recorded_at_utc`) |
+| Demo ask p50 latency (offline) | 1.85 ms | `benchmarks/results/measurements.json` (`demo_ask_latency`) |
+| Spider eval p50 per question (offline) | 1.18 ms | same (`spider_offline_eval.latency_ms`) |
+| Measurement date (UTC) | 2026-12-10T10:24:09+00:00 | `benchmarks/results/measurements.json` (`recorded_at_utc`) |
 | Runner note | Linux-6.18.67+-x86_64-with-glibc2.39 | `benchmarks/results/measurements.json` (`environment.platform`) |
 
 ![Spider-dev offline metrics](docs/images/spider_offline_metrics.png)

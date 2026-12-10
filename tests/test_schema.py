@@ -77,10 +77,21 @@ def test_to_ddl_prompt_renders_keys_and_samples(toy_sqlite_db: Path) -> None:
     assert "Ada Lovelace" in ddl
 
 
+def test_duckdb_writable_connection_blocks_mutation_via_sqlglot_gate(toy_duckdb_db: Path) -> None:
+    import duckdb
+
+    conn = duckdb.connect(str(toy_duckdb_db))
+    try:
+        with pytest.raises(ValueError, match="read-only"):
+            execute_readonly(conn, "DROP TABLE departments")
+    finally:
+        conn.close()
+
+
 def test_sqlite_readonly_authorizer_blocks_mutation(toy_sqlite_db: Path) -> None:
     conn = sqlite3.connect(str(toy_sqlite_db))
     try:
-        with pytest.raises(sqlite3.DatabaseError):
+        with pytest.raises(ValueError, match="read-only"):
             execute_readonly(conn, "DELETE FROM orders WHERE id = 101")
     finally:
         conn.close()

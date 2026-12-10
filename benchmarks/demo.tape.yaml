@@ -9,11 +9,11 @@ Set Padding 18
 Hide
 Type "cd REPO_ROOT_PLACEHOLDER"
 Enter
-Type "REPO_ROOT_PLACEHOLDER/.venv/bin/python REPO_ROOT_PLACEHOLDER/scripts/create_demo_db.py"
+Type "PYTHON_BIN_PLACEHOLDER scripts/create_demo_db.py"
 Enter
 Sleep 800ms
 Show
 
-Type "REPO_ROOT_PLACEHOLDER/.venv/bin/sqlprobe ask --db data/demo_store.sqlite --offline --clarify 'sum of orders.total_amount' 'Show top 3 customers'"
+Type "SQLPROBE_BIN_PLACEHOLDER ask --db data/demo_store.sqlite --offline --clarify 'sum of orders.total_amount' 'Show top 3 customers'"
 Enter
 Sleep 2s

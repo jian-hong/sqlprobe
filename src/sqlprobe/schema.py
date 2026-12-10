@@ -16,6 +16,7 @@ from sqlprobe.models import (
     QueryResult,
     TableSchema,
 )
+from sqlprobe.safety import validate_sql
 
 DbHandle = str | Path | sqlite3.Connection | duckdb.DuckDBPyConnection
 
@@ -317,6 +318,10 @@ def execute_readonly(
 ) -> QueryResult:
     """Execute a read-only SQL query on SQLite or DuckDB and return tabular results."""
     resolved_dialect = detect_dialect(db, dialect=dialect)
+    validation = validate_sql(sql, dialect=resolved_dialect, allow_unsafe=False)
+    if not validation.is_valid or not validation.is_safe:
+        detail = "; ".join(validation.errors) or "refused by read-only safety gate"
+        raise ValueError(f"Unsafe or invalid SQL for read-only execution: {detail}")
 
     if resolved_dialect == "sqlite":
         owns_conn = not isinstance(db, sqlite3.Connection)

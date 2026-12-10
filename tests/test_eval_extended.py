@@ -198,3 +198,54 @@ def test_ensure_spider_slice_builds_db(monkeypatch: pytest.MonkeyPatch, tmp_path
         ]
         samples_path = ensure_spider_dev_slice(cache_dir=tmp_path, limit=1)
     assert samples_path.is_file()
+
+
+def test_load_samples_resolves_relative_db_path(tmp_path: Path) -> None:
+    import sqlite3
+
+    from sqlprobe.eval_harness import load_samples_from_json
+
+    db_dir = tmp_path / "database" / "shop"
+    db_dir.mkdir(parents=True)
+    db_file = db_dir / "shop.sqlite"
+    conn = sqlite3.connect(db_file)
+    conn.execute("CREATE TABLE items (id INTEGER)")
+    conn.commit()
+    conn.close()
+    samples_path = tmp_path / "samples.json"
+    samples_path.write_text(
+        json.dumps(
+            [
+                {
+                    "db_id": "shop",
+                    "db_path": "database/shop/shop.sqlite",
+                    "question": "How many items?",
+                    "query": "SELECT COUNT(*) FROM items",
+                }
+            ]
+        ),
+        encoding="utf-8",
+    )
+    loaded = load_samples_from_json(samples_path, db_root=tmp_path)
+    assert Path(loaded[0].db_path) == db_file.resolve()
+
+
+def test_load_samples_rejects_db_path_outside_root(tmp_path: Path) -> None:
+    from sqlprobe.eval_harness import load_samples_from_json
+
+    samples_path = tmp_path / "samples.json"
+    samples_path.write_text(
+        json.dumps(
+            [
+                {
+                    "db_id": "evil",
+                    "db_path": "/etc/passwd",
+                    "question": "hack",
+                    "query": "SELECT 1",
+                }
+            ]
+        ),
+        encoding="utf-8",
+    )
+    with pytest.raises(ValueError, match="outside dataset root"):
+        load_samples_from_json(samples_path, db_root=tmp_path)

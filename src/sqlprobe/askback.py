@@ -147,7 +147,7 @@ def _candidate_metric_columns(
             if is_numeric_type(col.data_type):
                 candidates.append(f"{tbl.name}.{col.name}")
         if tbl.name.lower() not in target_names:
-            candidates.append(f"COUNT({tbl.name})")
+            candidates.append(f"COUNT(*) /* rows in {tbl.name} */")
     return candidates
 
 

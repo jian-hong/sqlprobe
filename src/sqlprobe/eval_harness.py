@@ -113,6 +113,26 @@ def is_exact_match(gold_sql: str, pred_sql: str, dialect: str = "sqlite") -> boo
     return bool(norm_gold) and norm_gold == norm_pred
 
 
+def _resolve_sample_db_path(root: Path, db_path: str | None, db_id: str) -> Path:
+    """Resolve db_path from a samples JSON file relative to dataset root and stay inside root."""
+    root_resolved = root.resolve()
+    if db_path:
+        candidate = Path(db_path)
+        resolved = (
+            (root_resolved / candidate).resolve()
+            if not candidate.is_absolute()
+            else candidate.resolve()
+        )
+        try:
+            resolved.relative_to(root_resolved)
+        except ValueError as exc:
+            raise ValueError(
+                f"Sample db_path {db_path!r} resolves outside dataset root {root_resolved}"
+            ) from exc
+        return resolved
+    return _resolve_db_file(root, db_id)
+
+
 def _resolve_db_file(base_dir: Path, db_id: str) -> Path:
     candidates = [
         base_dir / "database" / db_id / f"{db_id}.sqlite",
@@ -147,8 +167,7 @@ def load_samples_from_json(
         gold_sql = str(item.get("query") or item.get("SQL") or item.get("sql") or "").strip()
         question = str(item["question"]).strip()
         sample_id = str(item.get("question_id", f"{dataset_name}-{idx:04d}"))
-        db_path = item.get("db_path")
-        resolved_db = Path(db_path) if db_path else _resolve_db_file(root, db_id)
+        resolved_db = _resolve_sample_db_path(root, item.get("db_path"), db_id)
         samples.append(
             EvalSample(
                 sample_id=sample_id,

@@ -8,11 +8,10 @@
 
 ## Reporting a Vulnerability
 
-Please report security issues privately:
+Please report security issues privately (do not open a public GitHub issue for undisclosed vulnerabilities):
 
-1. Email `112492415+jian-hong@users.noreply.github.com` with the subject `sqlprobe security`.
+1. Use [GitHub Private Vulnerability Reporting](https://github.com/jian-hong/sqlprobe/security/advisories/new) for this repository.
 2. Include steps to reproduce, affected versions, and impact (data exposure, RCE, SQL injection bypass, etc.).
-3. Do not open a public GitHub issue for undisclosed vulnerabilities.
 
 We aim to acknowledge reports within 5 business days and provide a remediation timeline when possible.
 

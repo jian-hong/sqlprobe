@@ -21,6 +21,28 @@ from sqlprobe.models import ColumnInfo, DatabaseSchema, TableSchema
 from sqlprobe.safety import strip_sql_fences
 
 
+def _extract_chat_completion_content(data: object) -> str:
+    """Parse OpenAI-style chat/completions JSON without trusting response shape."""
+    if not isinstance(data, dict):
+        raise RuntimeError(f"LLM response was not a JSON object: {type(data).__name__}")
+    if "error" in data:
+        err = data["error"]
+        raise RuntimeError(f"LLM provider error: {err!r}")
+    choices = data.get("choices")
+    if not isinstance(choices, list) or not choices:
+        raise RuntimeError(f"LLM response missing non-empty 'choices': {data!r}")
+    first = choices[0]
+    if not isinstance(first, dict):
+        raise RuntimeError(f"LLM response choices[0] was not an object: {first!r}")
+    message = first.get("message")
+    if not isinstance(message, dict):
+        raise RuntimeError(f"LLM response missing message object: {first!r}")
+    content = message.get("content")
+    if content is None:
+        raise RuntimeError(f"LLM response message has null content: {message!r}")
+    return str(content).strip()
+
+
 @runtime_checkable
 class SQLGeneratorBackend(Protocol):
     """Protocol implemented by LLM and offline SQL generation backends."""
@@ -116,7 +138,7 @@ class OpenAICompatibleBackend:
                 response = http.post(endpoint, headers=headers, json=payload)
         response.raise_for_status()
         data = response.json()
-        content = str(data["choices"][0]["message"]["content"]).strip()
+        content = _extract_chat_completion_content(data)
         if content.upper().startswith("CLARIFY:"):
             return content
         return strip_sql_fences(content)
@@ -223,7 +245,7 @@ class HeuristicOfflineBackend:
     ) -> str:
         del allow_ask_back
         if _UNSAFE_INTENT_RE.search(question):
-            return question.strip()
+            return ""
 
         full_text = combine_question_and_clarification(question, clarification)
         if evidence:

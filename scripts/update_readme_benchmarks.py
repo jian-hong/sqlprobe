@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import json
+import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -12,6 +13,9 @@ METRICS = ROOT / "benchmarks" / "results" / "measurements.json"
 
 
 def main() -> int:
+    if not METRICS.is_file():
+        print(f"Missing metrics file: {METRICS}", file=sys.stderr)
+        return 1
     data = json.loads(METRICS.read_text(encoding="utf-8"))
     spider = data["spider_offline_eval"]
     demo = data["demo_ask_latency"]
@@ -28,6 +32,13 @@ def main() -> int:
         "MEASURE_DATE": str(data["recorded_at_utc"]),
         "MEASURE_PLATFORM": str(data["environment"]["platform"]),
     }
+    missing = [key for key in replacements if key not in text]
+    if missing:
+        print(
+            "README.md is missing benchmark placeholders: " + ", ".join(missing),
+            file=sys.stderr,
+        )
+        return 1
     for key, val in replacements.items():
         text = text.replace(key, val)
     README.write_text(text, encoding="utf-8")

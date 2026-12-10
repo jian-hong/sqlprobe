@@ -14,6 +14,9 @@ def test_vague_ranking_triggers_metric_clarification(toy_sqlite_db: Path) -> Non
     assert res.is_ambiguous
     assert any(sig.kind == "vague_metric" for sig in res.signals)
     assert any("orders.total_amount" in q for q in res.questions)
+    metric_text = " ".join(res.questions)
+    assert "COUNT(orders)" not in metric_text
+    assert "COUNT(*)" in metric_text
 
 
 def test_clarification_resolves_vague_ranking(toy_sqlite_db: Path) -> None:
