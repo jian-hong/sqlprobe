@@ -54,7 +54,7 @@ jobs:
         run: pytest -v --cov-fail-under=80
 
       - name: README quickstart smoke test
-        run: pytest -v tests/test_smoke_quickstart.py
+        run: pytest -v tests/test_smoke_quickstart.py -o addopts=
 
       - name: Offline Spider-dev CLI smoke evaluation
         run: sqlprobe eval --dataset spider-dev --data-dir .sqlprobe_cache/spider-dev --limit 15 --offline --out-dir reports/ci
