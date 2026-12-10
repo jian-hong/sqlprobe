@@ -1,5 +1,13 @@
 """sqlprobe: Text-to-SQL agent with ask-back clarifications and Spider/BIRD evaluation."""
 
+from sqlprobe.agent import SQLProbeAgent
+from sqlprobe.askback import detect_ambiguity
+from sqlprobe.llm import (
+    HeuristicOfflineBackend,
+    OpenAICompatibleBackend,
+    SQLGeneratorBackend,
+    resolve_backend,
+)
 from sqlprobe.models import (
     AgentTurn,
     AmbiguitySignal,
@@ -37,14 +45,20 @@ __all__ = [
     "EvalSample",
     "EvalSummary",
     "ForeignKeyInfo",
+    "HeuristicOfflineBackend",
+    "OpenAICompatibleBackend",
     "QueryResult",
+    "SQLGeneratorBackend",
+    "SQLProbeAgent",
     "TableSchema",
     "ValidationResult",
+    "detect_ambiguity",
     "detect_dialect",
     "execute_readonly",
     "format_result_table",
     "introspect_schema",
     "normalize_sql",
+    "resolve_backend",
     "strip_sql_fences",
     "validate_sql",
 ]
