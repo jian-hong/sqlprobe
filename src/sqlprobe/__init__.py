@@ -2,6 +2,15 @@
 
 from sqlprobe.agent import SQLProbeAgent
 from sqlprobe.askback import detect_ambiguity
+from sqlprobe.eval_harness import (
+    compare_execution_results,
+    ensure_spider_dev_slice,
+    is_exact_match,
+    load_dataset_samples,
+    load_samples_from_json,
+    run_evaluation,
+    write_eval_reports,
+)
 from sqlprobe.llm import (
     HeuristicOfflineBackend,
     OpenAICompatibleBackend,
@@ -52,13 +61,20 @@ __all__ = [
     "SQLProbeAgent",
     "TableSchema",
     "ValidationResult",
+    "compare_execution_results",
     "detect_ambiguity",
     "detect_dialect",
+    "ensure_spider_dev_slice",
     "execute_readonly",
     "format_result_table",
     "introspect_schema",
+    "is_exact_match",
+    "load_dataset_samples",
+    "load_samples_from_json",
     "normalize_sql",
     "resolve_backend",
+    "run_evaluation",
     "strip_sql_fences",
     "validate_sql",
+    "write_eval_reports",
 ]

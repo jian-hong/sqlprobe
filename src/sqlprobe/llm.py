@@ -262,11 +262,29 @@ class HeuristicOfflineBackend:
                         value_tables.append(tbl)
 
         chosen_tables: list[TableSchema] = []
-        for candidate in [*mentioned_tables, *value_tables, *col_tables]:
+        for candidate in [*mentioned_tables, *value_tables]:
             if candidate not in chosen_tables:
                 chosen_tables.append(candidate)
+
+        covered_cols = {
+            c.name.lower() for tbl in chosen_tables for c in tbl.columns
+        }
+        for tbl in schema.tables:
+            if tbl in chosen_tables:
+                continue
+            has_uncovered_col = any(
+                not col.primary_key
+                and col.name.lower() != "id"
+                and col.name.lower() not in covered_cols
+                and _col_mentioned(col, tokens, raw_lower)
+                for col in tbl.columns
+            )
+            if has_uncovered_col:
+                chosen_tables.append(tbl)
+                covered_cols.update(c.name.lower() for c in tbl.columns)
+
         if not chosen_tables:
-            chosen_tables = [schema.tables[0]]
+            chosen_tables = list(col_tables[:1]) or [schema.tables[0]]
 
         base_table, join_edges = _find_join_chain(schema, chosen_tables)
         active_table_names = [base_table.name, *[edge[2] for edge in join_edges]]
@@ -350,14 +368,30 @@ class HeuristicOfflineBackend:
         wants_count = bool(
             re.search(r"\b(how\s+many|number\s+of|count)\b", raw_lower)
         )
-        wants_sum = bool(re.search(r"\b(sum|total|revenue|spend|spent)\b", raw_lower))
+        wants_sum = bool(
+            re.search(r"\b(sum|revenue|spend|spent)\b|\btotal\s+(?!number\b)", raw_lower)
+        )
         wants_avg = bool(re.search(r"\b(average|avg|mean)\b", raw_lower))
         wants_min = bool(re.search(r"\b(minimum|min)\b", raw_lower))
         wants_max = bool(re.search(r"\b(maximum|max)\b", raw_lower))
         wants_distinct = bool(re.search(r"\b(distinct|different|unique)\b", raw_lower))
 
+        each_col_match: tuple[TableSchema, ColumnInfo] | None = None
+        each_pat = r"\b(?:each|per|grouped\s+by)\s+([a-z0-9_]+(?:\s+[a-z0-9_]+)?)"
+        if m_each := re.search(each_pat, raw_lower):
+            phrase = m_each.group(1)
+            phrase_tokens = tokenize(phrase)
+            for tbl in active_tables:
+                for col in tbl.columns:
+                    if not col.primary_key and _col_mentioned(col, phrase_tokens, phrase):
+                        each_col_match = (tbl, col)
+                        break
+                if each_col_match is not None:
+                    break
+
         has_group_signal = bool(
-            re.search(r"\b(each|per|grouped\s+by)\b", raw_lower)
+            each_col_match is not None
+            or re.search(r"\b(each|per|grouped\s+by)\b", raw_lower)
             or (qualify and (wants_sum or wants_count or wants_avg))
         )
 
@@ -373,8 +407,11 @@ class HeuristicOfflineBackend:
             agg_exprs.append((f"MAX({c})", f"max_{target_num[1].name}"))
         if wants_sum and target_num is not None:
             c = fmt_col(target_num[0], target_num[1].name)
-            agg_exprs.append((f"SUM({c})", f"total_{target_num[1].name}"))
-        if wants_count and not (wants_sum and not re.search(r"\bcount\b", raw_lower)):
+            col_n = target_num[1].name
+            sum_alias = col_n if col_n.lower().startswith("total_") else f"total_{col_n}"
+            agg_exprs.append((f"SUM({c})", sum_alias))
+        explicit_cnt = bool(re.search(r"\b(count|number\s+of|how\s+many)\b", raw_lower))
+        if wants_count and (not wants_sum or explicit_cnt):
             if wants_distinct and mentioned_cols:
                 dc = fmt_col(mentioned_cols[0][0], mentioned_cols[0][1].name)
                 agg_exprs.append((f"COUNT(DISTINCT {dc})", "distinct_count"))
@@ -386,26 +423,33 @@ class HeuristicOfflineBackend:
         order_by_clause: str | None = None
 
         if agg_exprs and has_group_signal:
-            label_col = next(
-                (
-                    c
-                    for c in base_table.columns
-                    if not c.primary_key and not is_numeric_type(c.data_type)
-                ),
-                base_table.columns[0],
-            )
-            pk_col = next((c for c in base_table.columns if c.primary_key), None)
-            lbl_expr = fmt_col(base_table, label_col.name)
-            select_items.append(lbl_expr)
-            if pk_col and pk_col.name != label_col.name:
-                group_by_items.append(fmt_col(base_table, pk_col.name))
-            group_by_items.append(lbl_expr)
+            if each_col_match is not None:
+                grp_tbl, grp_col = each_col_match
+                lbl_expr = fmt_col(grp_tbl, grp_col.name)
+                select_items.append(lbl_expr)
+                group_by_items.append(lbl_expr)
+            else:
+                label_col = next(
+                    (
+                        c
+                        for c in base_table.columns
+                        if not c.primary_key and not is_numeric_type(c.data_type)
+                    ),
+                    base_table.columns[0],
+                )
+                pk_col = next((c for c in base_table.columns if c.primary_key), None)
+                lbl_expr = fmt_col(base_table, label_col.name)
+                select_items.append(lbl_expr)
+                if pk_col and pk_col.name != label_col.name and qualify:
+                    group_by_items.append(fmt_col(base_table, pk_col.name))
+                group_by_items.append(lbl_expr)
             for expr, alias in agg_exprs:
                 select_items.append(f"{expr} AS {alias}")
-            primary_alias = agg_exprs[0][1]
-            asc_match = re.search(r"\b(lowest|worst|least|ascending)\b", raw_lower)
-            direction = "ASC" if asc_match else "DESC"
-            order_by_clause = f"{primary_alias} {direction}"
+            if re.search(r"\b(top|most|least|highest|lowest|best|worst|order|sort)\b", raw_lower):
+                primary_alias = agg_exprs[0][1]
+                asc_match = re.search(r"\b(lowest|worst|least|ascending)\b", raw_lower)
+                direction = "ASC" if asc_match else "DESC"
+                order_by_clause = f"{primary_alias} {direction}"
         elif agg_exprs:
             select_items = [expr for expr, _ in agg_exprs]
         else:
